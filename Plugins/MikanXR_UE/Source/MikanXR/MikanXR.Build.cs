@@ -45,8 +45,11 @@ public class MikanXR : ModuleRules
 
 	public MikanXR(ReadOnlyTargetRules Target) : base(Target)
 	{
-		// Enable RTTI for Mikan Events
-		bUseRTTI = true;
+		// Nothing here needs RTTI any more: events are matched by eventTypeName. Windows keeps
+		// the flag it has always been built with. Linux cannot have it, since the engine's
+		// classes are compiled without type information there and a module deriving from them
+		// with RTTI on fails to link.
+		bUseRTTI = Target.Platform != UnrealTargetPlatform.Linux;
 		PCHUsage = ModuleRules.PCHUsageMode.UseExplicitOrSharedPCHs;
 
 		PrivateIncludePaths.Add("MikanXR/Private");

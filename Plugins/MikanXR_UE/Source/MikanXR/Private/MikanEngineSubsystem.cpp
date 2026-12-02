@@ -89,7 +89,7 @@ bool UMikanEngineSubsystem::Tick(float DeltaTime)
 		while (MikanAPI->fetchNextEvent(mikanEvent) == MikanAPIResult::Success)
 		{
 			// Track connection state from events, not from getIsConnected()
-			if (typeid(*mikanEvent) == typeid(MikanConnectedEvent))
+			if (mikanEvent->eventTypeName == "MikanConnectedEvent")
 			{
 				bIsConnected = true;
 
@@ -98,7 +98,7 @@ bool UMikanEngineSubsystem::Tick(float DeltaTime)
 				initClientRequest.clientInfo = ClientInfo;
 				MikanAPI->sendRequest(initClientRequest).awaitResponse();
 			}
-			else if (typeid(*mikanEvent) == typeid(MikanDisconnectedEvent))
+			else if (mikanEvent->eventTypeName == "MikanDisconnectedEvent")
 			{
 				bIsConnected = false;
 
@@ -264,55 +264,57 @@ void UMikanEngineSubsystem::PumpPendingRequests()
 
 void UMikanEngineSubsystem::HandleMikanEvent(MikanEventPtr mikanEvent)
 {
-	if (typeid(*mikanEvent) == typeid(MikanConnectedEvent))
+	// Events are told apart by the name each carries, not by typeid: the engine's own classes
+	// have no type information on Linux, so this module cannot be built with RTTI there
+	if (mikanEvent->eventTypeName == "MikanConnectedEvent")
 	{
 		HandleMikanConnected();
 	}
-	else if (typeid(*mikanEvent) == typeid(MikanDisconnectedEvent))
+	else if (mikanEvent->eventTypeName == "MikanDisconnectedEvent")
 	{
 		HandleMikanDisconnected();
 	}
-	else if (typeid(*mikanEvent) == typeid(MikanCameraNewFrameEvent))
+	else if (mikanEvent->eventTypeName == "MikanCameraNewFrameEvent")
 	{
 		auto newFrameEvent = std::static_pointer_cast<MikanCameraNewFrameEvent>(mikanEvent);
 		HandleCameraNewFrame(*newFrameEvent.get());
 	}
-	else if (typeid(*mikanEvent) == typeid(MikanCameraNewPropertiesEvent))
+	else if (mikanEvent->eventTypeName == "MikanCameraNewPropertiesEvent")
 	{
 		auto newPropertiesEvent = std::static_pointer_cast<MikanCameraNewPropertiesEvent>(mikanEvent);
 		HandleCameraNewProperties(*newPropertiesEvent.get());
 	}
-	else if (typeid(*mikanEvent) == typeid(MikanCompositorStartedEvent))
+	else if (mikanEvent->eventTypeName == "MikanCompositorStartedEvent")
 	{
 		auto startedEvent = std::static_pointer_cast<MikanCompositorStartedEvent>(mikanEvent);
 		HandleCompositorStarted(*startedEvent.get());
 	}
-	else if (typeid(*mikanEvent) == typeid(MikanCompositorStoppedEvent))
+	else if (mikanEvent->eventTypeName == "MikanCompositorStoppedEvent")
 	{
 		auto stoppedEvent = std::static_pointer_cast<MikanCompositorStoppedEvent>(mikanEvent);
 		HandleCompositorStopped(*stoppedEvent.get());
 	}
-	else if (typeid(*mikanEvent) == typeid(MikanLightDMXDataChangedEvent))
+	else if (mikanEvent->eventTypeName == "MikanLightDMXDataChangedEvent")
 	{
 		auto lightDMXDataEvent = std::static_pointer_cast<MikanLightDMXDataChangedEvent>(mikanEvent);
 		HandleLightDMXDataChanged(*lightDMXDataEvent.get());
 	}
-	else if (typeid(*mikanEvent) == typeid(MikanPropertyUpdateEvent))
+	else if (mikanEvent->eventTypeName == "MikanPropertyUpdateEvent")
 	{
 		auto propertyUpdateEvent = std::static_pointer_cast<MikanPropertyUpdateEvent>(mikanEvent);
 		HandleComponentPropertyChanged(*propertyUpdateEvent.get());
 	}
-	else if (typeid(*mikanEvent) == typeid(MikanScriptMessagePostedEvent))
+	else if (mikanEvent->eventTypeName == "MikanScriptMessagePostedEvent")
 	{
 		auto scriptMessageEvent = std::static_pointer_cast<MikanScriptMessagePostedEvent>(mikanEvent);
 		HandleScriptMessage(*scriptMessageEvent.get());
 	}
-	else if (typeid(*mikanEvent) == typeid(MikanAppStageChangedEvent))
+	else if (mikanEvent->eventTypeName == "MikanAppStageChangedEvent")
 	{
 		auto appStateMessageEvent = std::static_pointer_cast<MikanAppStageChangedEvent>(mikanEvent);
 		HandleAppStateChangedMessage(*appStateMessageEvent.get());
 	}
-	else if (typeid(*mikanEvent) == typeid(MikanRemoteControlEvent))
+	else if (mikanEvent->eventTypeName == "MikanRemoteControlEvent")
 	{
 		auto remoteControlEvent = std::static_pointer_cast<MikanRemoteControlEvent>(mikanEvent);
 		HandleRemoteControlEvent(*remoteControlEvent.get());
