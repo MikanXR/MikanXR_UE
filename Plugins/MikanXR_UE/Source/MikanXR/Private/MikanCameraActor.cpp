@@ -46,7 +46,7 @@ void UMikanCameraData::Initialize(const Serialization::PolymorphicObjectPtr& InV
 	StageId = CameraValues->stage_id;
 	TrackingMountId = CameraValues->tracking_mount_id;
 	VideoSourceId = CameraValues->video_source_id;
-	TrackingFrameDelay = CameraValues->tracking_frame_delay;
+	TrackingDelaySeconds = CameraValues->tracking_delay_seconds;
 	FrameSyncMode = (int32)CameraValues->frame_sync_mode;
 	bPoseDrivenPerFrame = CameraValues->pose_driven_per_frame;
 }
@@ -68,9 +68,9 @@ bool UMikanCameraData::ApplyMikanValue(const FString& FieldName, const MikanVari
 		VideoSourceId = FieldValue.getIntValue();
 		return true; 
 	}
-	else if (FieldName == "tracking_frame_delay")
+	else if (FieldName == "tracking_delay_seconds")
 	{
-		TrackingFrameDelay = FieldValue.getIntValue();
+		TrackingDelaySeconds = FieldValue.getFloatValue();
 		return true;
 	}
 	else if (FieldName == "frame_sync_mode")
@@ -95,7 +95,7 @@ void UMikanCameraData::Describe(TArray<FString>& OutLines) const
 	Mikan::AppendDescribeLine(OutLines, TEXT("stage_id"), StageId);
 	Mikan::AppendDescribeLine(OutLines, TEXT("tracking_mount_id"), TrackingMountId);
 	Mikan::AppendDescribeLine(OutLines, TEXT("video_source_id"), VideoSourceId);
-	Mikan::AppendDescribeLine(OutLines, TEXT("tracking_frame_delay"), TrackingFrameDelay);
+	Mikan::AppendDescribeLine(OutLines, TEXT("tracking_delay_seconds"), TrackingDelaySeconds);
 	Mikan::AppendDescribeLine(OutLines, TEXT("frame_sync_mode"), FrameSyncMode);
 	Mikan::AppendDescribeLine(OutLines, TEXT("pose_driven_per_frame"), bPoseDrivenPerFrame);
 }

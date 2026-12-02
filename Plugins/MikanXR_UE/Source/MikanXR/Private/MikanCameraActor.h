@@ -26,7 +26,7 @@ public:
 	inline int32 GetStageId() const { return StageId; }
 	inline int32 GetTrackingMountId() const { return TrackingMountId; }
 	inline int32 GetVideoSourceId() const { return VideoSourceId; }
-	inline int32 GetTrackingFrameDelay() const { return TrackingFrameDelay; }
+	inline float GetTrackingDelaySeconds() const { return TrackingDelaySeconds; }
 	inline int32 GetFrameSyncMode() const { return FrameSyncMode; }
 	inline bool GetIsPoseDrivenPerFrame() const { return bPoseDrivenPerFrame; }
 
@@ -43,7 +43,7 @@ private:
 	int32 StageId = -1;
 	int32 TrackingMountId = -1;
 	int32 VideoSourceId = -1;
-	int32 TrackingFrameDelay = 0;
+	float TrackingDelaySeconds = 0.f;
 	int32 FrameSyncMode = (int32)MikanCameraFrameSyncMode_Auto;
 	bool bPoseDrivenPerFrame = false;
 };
