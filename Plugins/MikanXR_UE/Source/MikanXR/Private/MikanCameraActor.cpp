@@ -24,6 +24,9 @@
 #include "RHICommandList.h"
 #include "RHIResources.h"
 #include "TextureResource.h"
+#if PLATFORM_LINUX
+#include "IVulkanDynamicRHI.h"
+#endif
 
 DECLARE_STATS_GROUP(TEXT("MikanXR"), STATGROUP_MikanXR, STATCAT_Advanced);
 DECLARE_FLOAT_COUNTER_STAT(TEXT("Captures / s"), STAT_MikanCapturesPerSecond, STATGROUP_MikanXR);
@@ -46,7 +49,7 @@ void UMikanCameraData::Initialize(const Serialization::PolymorphicObjectPtr& InV
 	StageId = CameraValues->stage_id;
 	TrackingMountId = CameraValues->tracking_mount_id;
 	VideoSourceId = CameraValues->video_source_id;
-	TrackingFrameDelay = CameraValues->tracking_frame_delay;
+	TrackingDelaySeconds = CameraValues->tracking_delay_seconds;
 	FrameSyncMode = (int32)CameraValues->frame_sync_mode;
 	bPoseDrivenPerFrame = CameraValues->pose_driven_per_frame;
 }
@@ -68,9 +71,9 @@ bool UMikanCameraData::ApplyMikanValue(const FString& FieldName, const MikanVari
 		VideoSourceId = FieldValue.getIntValue();
 		return true; 
 	}
-	else if (FieldName == "tracking_frame_delay")
+	else if (FieldName == "tracking_delay_seconds")
 	{
-		TrackingFrameDelay = FieldValue.getIntValue();
+		TrackingDelaySeconds = FieldValue.getFloatValue();
 		return true;
 	}
 	else if (FieldName == "frame_sync_mode")
@@ -95,7 +98,7 @@ void UMikanCameraData::Describe(TArray<FString>& OutLines) const
 	Mikan::AppendDescribeLine(OutLines, TEXT("stage_id"), StageId);
 	Mikan::AppendDescribeLine(OutLines, TEXT("tracking_mount_id"), TrackingMountId);
 	Mikan::AppendDescribeLine(OutLines, TEXT("video_source_id"), VideoSourceId);
-	Mikan::AppendDescribeLine(OutLines, TEXT("tracking_frame_delay"), TrackingFrameDelay);
+	Mikan::AppendDescribeLine(OutLines, TEXT("tracking_delay_seconds"), TrackingDelaySeconds);
 	Mikan::AppendDescribeLine(OutLines, TEXT("frame_sync_mode"), FrameSyncMode);
 	Mikan::AppendDescribeLine(OutLines, TEXT("pose_driven_per_frame"), bPoseDrivenPerFrame);
 }
@@ -466,19 +469,39 @@ void AMikanFrameCaptureActor::TryPublishCaptures()
 
 		if (OwnerCameraId != -1)
 		{
-			ColorCaptureComponent->PublishSharedStaging(OwnerCameraId, InFlight.SlotIndex);
-			if (DepthCaptureComponent)
+			const int32 SlotIndex = InFlight.SlotIndex;
+			const int64 FrameIndex = InFlight.FrameIndex;
+			auto PublishSlot = [this, SlotIndex, FrameIndex]()
 			{
-				DepthCaptureComponent->PublishSharedStaging(OwnerCameraId, InFlight.SlotIndex);
+				ColorCaptureComponent->PublishSharedStaging(OwnerCameraId, SlotIndex);
+				if (DepthCaptureComponent)
+				{
+					DepthCaptureComponent->PublishSharedStaging(OwnerCameraId, SlotIndex);
+				}
+				ShadowCaptureComponent->PublishSharedStaging(OwnerCameraId, SlotIndex);
+
+				// A free-running capture carries no frame index; the editor serves its newest texture
+				PublishCameraRenderTargetTextures frameInfo;
+				frameInfo.camera_id = OwnerCameraId;
+				frameInfo.frame_index = FrameIndex;
+
+				MikanAPI->sendRequest(frameInfo);
+			};
+
+#if PLATFORM_LINUX
+			// Mikan's Vulkan writer submits its copies on the engine's graphics queue, and a
+			// Vulkan queue takes one submitter at a time. The RHI's submission thread owns the
+			// queue, so the writes run there, with this thread waiting for them.
+			if (GDynamicRHI->GetInterfaceType() == ERHIInterfaceType::Vulkan)
+			{
+				GetIVulkanDynamicRHI()->RHIRunOnQueue(
+					EVulkanRHIRunOnQueueType::Graphics, [&PublishSlot](VkQueue) { PublishSlot(); }, true);
 			}
-			ShadowCaptureComponent->PublishSharedStaging(OwnerCameraId, InFlight.SlotIndex);
-
-			// A free-running capture carries no frame index; the editor serves its newest texture
-			PublishCameraRenderTargetTextures frameInfo;
-			frameInfo.camera_id = OwnerCameraId;
-			frameInfo.frame_index = InFlight.FrameIndex;
-
-			MikanAPI->sendRequest(frameInfo);
+			else
+#endif
+			{
+				PublishSlot();
+			}
 		}
 
 		const int32 FenceWaitFrames = (int32)(GFrameCounter - InFlight.BeginFrame);
@@ -664,7 +687,8 @@ bool AMikanFrameCaptureActor::EnsureRenderBuffers(int FrameBufferWidth, int Fram
 	if (api != MikanClientGraphicsApi_Direct3D9 &&
 		api != MikanClientGraphicsApi_Direct3D11 &&
 		api != MikanClientGraphicsApi_Direct3D12 &&
-		api != MikanClientGraphicsApi_OpenGL)
+		api != MikanClientGraphicsApi_OpenGL &&
+		api != MikanClientGraphicsApi_Vulkan)
 	{
 		return false;
 	}

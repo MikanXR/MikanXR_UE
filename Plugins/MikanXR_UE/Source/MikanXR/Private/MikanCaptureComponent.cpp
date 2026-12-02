@@ -15,6 +15,10 @@
 #include "RenderingThread.h"
 #include "RHICommandList.h"
 #include "RHIResources.h"
+#if PLATFORM_LINUX
+#include "IVulkanDynamicRHI.h"
+#include "MikanCoreVulkanTypes.h"
+#endif
 
 FName UMikanCaptureComponent::MikanRenderColor = FName(TEXT("MikanRenderColor"));
 FName UMikanCaptureComponent::MikanRenderDepth = FName(TEXT("MikanRenderDepth"));
@@ -201,7 +205,8 @@ void UMikanCaptureComponent::PublishSharedStaging(int32 CameraId, int32 SlotInde
 	if (api != MikanClientGraphicsApi_Direct3D9 &&
 		api != MikanClientGraphicsApi_Direct3D11 &&
 		api != MikanClientGraphicsApi_Direct3D12 &&
-		api != MikanClientGraphicsApi_OpenGL)
+		api != MikanClientGraphicsApi_OpenGL &&
+		api != MikanClientGraphicsApi_Vulkan)
 	{
 		return;
 	}
@@ -221,6 +226,23 @@ void UMikanCaptureComponent::PublishSharedStaging(int32 CameraId, int32 SlotInde
 	{
 		return;
 	}
+
+#if PLATFORM_LINUX
+	// A Vulkan client describes its image rather than passing a bare handle. The staging copy
+	// leaves the image in SRVMask, which the Vulkan RHI keeps as SHADER_READ_ONLY_OPTIMAL for
+	// a sampled color image, and Mikan reads it in that layout and returns it there.
+	MikanVulkanTexture VulkanTexture= {};
+	if (api == MikanClientGraphicsApi_Vulkan)
+	{
+		IVulkanDynamicRHI* VulkanRHI= GetIVulkanDynamicRHI();
+		VulkanTexture.image= VulkanRHI->RHIGetVkImage(Slot.Texture.GetReference());
+		VulkanTexture.layout= VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+		VulkanTexture.format= VulkanRHI->RHIGetViewVkFormat(Slot.Texture.GetReference());
+		VulkanTexture.width= (uint32_t)Slot.Width;
+		VulkanTexture.height= (uint32_t)Slot.Height;
+		NativeTexturePtr= &VulkanTexture;
+	}
+#endif
 
 	switch (CaptureKind)
 	{

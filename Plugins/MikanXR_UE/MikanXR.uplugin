@@ -21,6 +21,14 @@
 			"LoadingPhase": "Default"
 		},
 		{
+			"Name": "MikanXRVulkanExtensions",
+			"Type": "Runtime",
+			"LoadingPhase": "PostConfigInit",
+			"PlatformAllowList": [
+				"Linux"
+			]
+		},
+		{
 			"Name": "MikanXREditor",
 			"Type": "Editor",
 			"LoadingPhase": "PostEngineInit"

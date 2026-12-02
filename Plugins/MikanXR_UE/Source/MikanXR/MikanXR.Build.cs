@@ -45,8 +45,11 @@ public class MikanXR : ModuleRules
 
 	public MikanXR(ReadOnlyTargetRules Target) : base(Target)
 	{
-		// Enable RTTI for Mikan Events
-		bUseRTTI = true;
+		// Nothing here needs RTTI any more: events are matched by eventTypeName. Windows keeps
+		// the flag it has always been built with. Linux cannot have it, since the engine's
+		// classes are compiled without type information there and a module deriving from them
+		// with RTTI on fails to link.
+		bUseRTTI = Target.Platform != UnrealTargetPlatform.Linux;
 		PCHUsage = ModuleRules.PCHUsageMode.UseExplicitOrSharedPCHs;
 
 		PrivateIncludePaths.Add("MikanXR/Private");
@@ -151,6 +154,39 @@ public class MikanXR : ModuleRules
             RuntimeDependencies.Add("$(TargetOutputDir)/glew32.dll", GLEWDLLPath);
 
             isLibrarySupported = true;
+		}
+		else if (Target.Platform == UnrealTargetPlatform.Linux)
+		{
+			// The client SDK's libc++ flavor, since the engine's own C++ runtime is libc++.
+			// A shared library is both what the module links and what it loads there.
+			string LinuxBinariesPath = Path.Combine(BinariesPath, "linux64");
+
+			// The libraries the SDK headers export from
+			string[] LinkedLibraries = { "libMikanClientAPI.so", "libMikanClientCore.so", "libMikanSerialization.so" };
+			// The rest of what those load, which this SDK ships
+			string[] RuntimeLibraries = { "libMikanCoreApp.so", "libMikanSharedTexture.so", "libMikanUtility.so", "libRefureku.so", "libglad.so" };
+
+			foreach (string Library in LinkedLibraries)
+			{
+				PublicAdditionalLibraries.Add(Path.Combine(LinuxBinariesPath, Library));
+			}
+
+			// Staged beside the module's own library, which looks there first, and where each
+			// Mikan library finds the others through its own run path
+			foreach (string Library in LinkedLibraries)
+			{
+				RuntimeDependencies.Add("$(BinaryOutputDir)/" + Library, Path.Combine(LinuxBinariesPath, Library));
+			}
+			foreach (string Library in RuntimeLibraries)
+			{
+				RuntimeDependencies.Add("$(BinaryOutputDir)/" + Library, Path.Combine(LinuxBinariesPath, Library));
+			}
+
+			// The Vulkan client contract (MikanCoreVulkanTypes.h) and the RHI's native handles
+			PrivateDependencyModuleNames.Add("VulkanRHI");
+			AddEngineThirdPartyPrivateStaticDependencies(Target, "Vulkan");
+
+			isLibrarySupported = true;
 		}
 
 		return isLibrarySupported;

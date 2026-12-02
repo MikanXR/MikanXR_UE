@@ -20,9 +20,14 @@ Plugins/MikanXR_UE/ThirdParty/**/*.pdb
 *.code-workspace
 .vsconfig
 
-# Machine-local bindings written by BindUnrealEngine.bat and BindMikan.bat
+# Machine-local bindings written by the BindUnrealEngine and BindMikan scripts
 SetUnrealEngineVars_x64.bat
 SetMikanVars_x64.bat
+SetUnrealEngineVars_Linux.sh
+SetMikanVars_Linux.sh
 
 __pycache__/
 *.pyc
+
+# The Linux client SDK libraries FetchMikan.sh copies in, built against the engine on each machine
+Plugins/MikanXR_UE/ThirdParty/MikanXR/bin/linux64/
