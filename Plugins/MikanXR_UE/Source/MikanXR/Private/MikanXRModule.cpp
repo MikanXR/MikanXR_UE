@@ -14,6 +14,10 @@
 #include "MikanAPI.h"
 #include "MikanClientEvents.h"
 #include "MikanClientRequests.h"
+#if PLATFORM_LINUX
+#include "IVulkanDynamicRHI.h"
+#include "MikanCoreVulkanTypes.h"
+#endif
 
 DEFINE_LOG_CATEGORY(MikanXRLog);
 
@@ -41,6 +45,10 @@ class FMikanXRModule : public IMikanXRModule
 
 	IMikanAPIPtr MikanAPI= nullptr;
 	MikanClientInfo ClientInfo;
+#if PLATFORM_LINUX
+	// Mikan keeps the pointer it is given for the life of the connection
+	MikanVulkanDeviceInterface VulkanDeviceInterface= {};
+#endif
 };
 
 IMPLEMENT_MODULE(FMikanXRModule, MikanXR)
@@ -91,12 +99,33 @@ void FMikanXRModule::StartupModule()
 		{
 			ClientInfo.graphicsAPI = MikanClientGraphicsApi_OpenGL;
 		}
+#if PLATFORM_LINUX
+		else if (GDynamicRHI->GetInterfaceType() == ERHIInterfaceType::Vulkan)
+		{
+			ClientInfo.graphicsAPI = MikanClientGraphicsApi_Vulkan;
+		}
+#endif
 		else
 		{
 			ClientInfo.graphicsAPI = MikanClientGraphicsApi_UNKNOWN;
 		}
 
 		// Store the graphics device interface in the MikanAPI
+#if PLATFORM_LINUX
+		if (ClientInfo.graphicsAPI == MikanClientGraphicsApi_Vulkan)
+		{
+			// A Vulkan client hands over its whole device, queue included, in one struct
+			IVulkanDynamicRHI* VulkanRHI= GetIVulkanDynamicRHI();
+			VulkanDeviceInterface.instance= VulkanRHI->RHIGetVkInstance();
+			VulkanDeviceInterface.physicalDevice= VulkanRHI->RHIGetVkPhysicalDevice();
+			VulkanDeviceInterface.device= VulkanRHI->RHIGetVkDevice();
+			VulkanDeviceInterface.queue= VulkanRHI->RHIGetGraphicsVkQueue();
+			VulkanDeviceInterface.queueFamilyIndex= VulkanRHI->RHIGetGraphicsQueueFamilyIndex();
+
+			MikanAPI->setGraphicsDeviceInterface(ClientInfo.graphicsAPI, &VulkanDeviceInterface);
+		}
+		else
+#endif
 		if (ClientInfo.graphicsAPI != MikanClientGraphicsApi_UNKNOWN)
 		{
 			void* graphicsDeviceInterface= GDynamicRHI->RHIGetNativeDevice();

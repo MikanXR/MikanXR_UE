@@ -22,6 +22,22 @@ You need Windows, Visual Studio 2022 with the Unreal C++ workload, and Unreal En
 
 `BuildPlugin.bat` compiles the plugin on its own, outside the test project, the way a consumer's project builds it. Run it before a release.
 
+### On Linux
+
+You need Unreal Engine 5.8 for Linux, which carries its own compiler, and a MikanXR checkout that has run its `InitialSetup.sh`.
+
+1. Run `./BindUnrealEngine.sh <engine>/Engine`. This writes `SetUnrealEngineVars_Linux.sh`.
+2. Build the client SDK against the engine's C++ runtime, from the MikanXR checkout: `tools/BuildClientSdk_LinuxLibcxx.sh <engine>/Engine/Extras/ThirdPartyNotUE/SDKs/HostLinux/Linux_x64/<version>/x86_64-unknown-linux-gnu`. The engine uses libc++, so MikanXR's default Linux SDK does not link.
+3. Run `./BindMikan.sh <MikanXR>/dist/ClientSDK/Linux64_libcxx`, which copies that SDK into the plugin. Its libraries are not committed.
+4. Run `./BuildEditor.sh`, then `./LaunchEditor.sh`. The first launch compiles the engine's shaders and can take tens of minutes with no window.
+5. Start Mikan and connect as on Windows.
+
+`./LaunchEditor.sh -game -windowed -RCWebControlEnable` runs the map without the editor. `-RCWebControlEnable` starts the Remote Control server that `ue_automate.py` connects through, which a game-mode launch otherwise leaves off.
+
+The plugin publishes through Vulkan on Linux. Its `MikanXRVulkanExtensions` module loads before the renderer and asks for the device extensions that share each frame with Mikan as a DMA-BUF, with no copy. The module is built without RTTI there, since the engine's own classes carry no type information on Linux.
+
+The vendored headers are refreshed from the Linux SDK and are newer than the committed Windows libraries. Fetch a current `dist/ClientSDK/Win64` with `BindMikan.bat` before the next Windows build.
+
 ## Refreshing the MikanXR client SDK
 
 The plugin vendors the MikanXR client SDK under `Plugins/MikanXR_UE/ThirdParty/MikanXR`. To update it after a MikanXR client API change:
