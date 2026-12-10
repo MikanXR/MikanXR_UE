@@ -25,9 +25,14 @@ SetUnrealEngineVars_x64.bat
 SetMikanVars_x64.bat
 SetUnrealEngineVars_Linux.sh
 SetMikanVars_Linux.sh
+SetUnrealEngineVars_Mac.sh
+SetMikanVars_Mac.sh
 
 __pycache__/
 *.pyc
 
 # The Linux client SDK libraries FetchMikan.sh copies in, built against the engine on each machine
 Plugins/MikanXR_UE/ThirdParty/MikanXR/bin/linux64/
+
+# The macOS client SDK libraries FetchMikan.sh copies in
+Plugins/MikanXR_UE/ThirdParty/MikanXR/bin/macarm64/

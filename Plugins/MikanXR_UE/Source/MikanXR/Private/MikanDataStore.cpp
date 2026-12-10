@@ -173,7 +173,7 @@ void UMikanComponentSystem::FetchSystemValues()
 			{
 				UE_LOG(MikanXRLog, Error,
 					TEXT("Failed to fetch System values for System %s (Error Code: %d)"),
-					*Self->SystemName, ValuesResponse->resultCode);
+					*Self->SystemName, (int32)ValuesResponse->resultCode);
 				return;
 			}
 
@@ -222,7 +222,7 @@ void UMikanComponentSystem::FetchAllComponents(TFunction<void(bool bSuccess)> On
 			{
 				UE_LOG(MikanXRLog, Error,
 					TEXT("Failed to fetch Components of class %s from System %s (Error Code: %d)"),
-					*Self->ComponentClassName, *Self->SystemName, ListResponse->resultCode);
+					*Self->ComponentClassName, *Self->SystemName, (int32)ListResponse->resultCode);
 				if (OnComplete) { OnComplete(false); }
 				return;
 			}
@@ -305,7 +305,7 @@ void UMikanComponentSystem::FetchAllComponents(TFunction<void(bool bSuccess)> On
 
 								UE_LOG(MikanXRLog, Error,
 									TEXT("Failed to add new ComponentID %d from System %s (ErrorCode %d)"),
-									ComponentId, *System->SystemName, ValuesResponse->resultCode);
+									ComponentId, *System->SystemName, (int32)ValuesResponse->resultCode);
 							}
 						}
 

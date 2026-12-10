@@ -99,6 +99,10 @@ void FMikanXRModule::StartupModule()
 		{
 			ClientInfo.graphicsAPI = MikanClientGraphicsApi_OpenGL;
 		}
+		else if (RHIName == TEXT("Metal"))
+		{
+			ClientInfo.graphicsAPI = MikanClientGraphicsApi_Metal;
+		}
 #if PLATFORM_LINUX
 		else if (GDynamicRHI->GetInterfaceType() == ERHIInterfaceType::Vulkan)
 		{
@@ -140,7 +144,9 @@ void FMikanXRModule::StartupModule()
 			// Also register the native graphics command queue. On D3D12 Mikan creates its
 			// D3D11On12 device against this queue so the shared-texture copy is serialized on
 			// the GPU after our scene capture, instead of racing it on a separate queue (which
-			// produced flickering in the Spout output).
+			// produced flickering in the Spout output). The Metal RHI gives none, so Mikan's
+			// Metal writer makes its own, which is sound because a capture is only published
+			// once the GPU fence behind it has passed.
 			void* graphicsCommandQueueInterface= GDynamicRHI->RHIGetNativeGraphicsQueue();
 
 			if (graphicsCommandQueueInterface != nullptr)
@@ -153,7 +159,7 @@ void FMikanXRModule::StartupModule()
 	}
 	else
 	{
-		UE_LOG(MikanXRLog, Error, TEXT("Failed MikanXR API (error code: %d)"), Result);
+		UE_LOG(MikanXRLog, Error, TEXT("Failed MikanXR API (error code: %d)"), (int32)Result);
 	}
 }
 

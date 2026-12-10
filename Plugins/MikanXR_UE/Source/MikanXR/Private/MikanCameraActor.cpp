@@ -424,17 +424,14 @@ void AMikanFrameCaptureActor::BeginCapture(int64 FrameIndex)
 		StagingCopies.Add(Copy);
 	}
 
-	// One fence per slot. The slot's previous capture has published by the time it is reused,
-	// so clearing here cannot race a poll.
+	// One fence per slot, made anew for each capture: the Metal fence cannot be cleared on the
+	// game thread. The slot's previous capture has published by the time it is reused, so
+	// replacing its fence here cannot race a poll.
 	if (SlotFences.Num() < UMikanCaptureComponent::kStagingRingDepth)
 	{
 		SlotFences.SetNum(UMikanCaptureComponent::kStagingRingDepth);
 	}
-	if (!SlotFences[SlotIndex].IsValid())
-	{
-		SlotFences[SlotIndex] = RHICreateGPUFence(TEXT("MikanCaptureFence"));
-	}
-	SlotFences[SlotIndex]->Clear();
+	SlotFences[SlotIndex] = RHICreateGPUFence(TEXT("MikanCaptureFence"));
 
 	FGPUFenceRHIRef Fence = SlotFences[SlotIndex];
 	ENQUEUE_RENDER_COMMAND(MikanCopyCapturesToStaging)(
@@ -688,6 +685,7 @@ bool AMikanFrameCaptureActor::EnsureRenderBuffers(int FrameBufferWidth, int Fram
 		api != MikanClientGraphicsApi_Direct3D11 &&
 		api != MikanClientGraphicsApi_Direct3D12 &&
 		api != MikanClientGraphicsApi_OpenGL &&
+		api != MikanClientGraphicsApi_Metal &&
 		api != MikanClientGraphicsApi_Vulkan)
 	{
 		return false;

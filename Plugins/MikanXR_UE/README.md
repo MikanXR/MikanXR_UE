@@ -63,7 +63,7 @@ Editor Python, run in the shared console scope so globals persist between comman
 - `console <command>` runs an editor console command
 - `actors [classFilter]` lists `<path> <class> <label>` for the PIE world if running, else the editor world
 - `pie start|stop|status` requests play in editor and waits for the state to flip
-- `screenshot [path] [WxH]` captures the level viewport through the editor's own `HighResShot` and replies the path (1920x1080 by default). The editor always writes into `Saved/Screenshots/WindowsEditor`, so the client moves the new file when a path is given and otherwise replies where the editor put it.
+- `screenshot [path] [WxH]` captures the level viewport through the editor's own `HighResShot` and replies the path (1920x1080 by default). The editor always writes into its platform's folder under `Saved/Screenshots` (`WindowsEditor`, `LinuxEditor`, `MacEditor`), so the client moves the new file when a path is given and otherwise replies where the editor put it.
 
 Client side:
 

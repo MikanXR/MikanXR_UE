@@ -53,6 +53,7 @@ import json
 import os
 import shlex
 import shutil
+import sys
 import time
 import urllib.error
 import urllib.request
@@ -62,6 +63,13 @@ CONNECT_RETRY_SECONDS = 0.25
 POLL_SECONDS = 0.25
 DEBUG_LIBRARY = "/Script/MikanXR.Default__MikanDebugLibrary"
 PYTHON_LIBRARY = "/Script/PythonScriptPlugin.Default__PythonScriptLibrary"
+# The folder under Saved/Screenshots the editor writes a HighResShot into, named for its platform
+if sys.platform == "darwin":
+    EDITOR_SCREENSHOT_FOLDER = "MacEditor"
+elif sys.platform.startswith("linux"):
+    EDITOR_SCREENSHOT_FOLDER = "LinuxEditor"
+else:
+    EDITOR_SCREENSHOT_FOLDER = "WindowsEditor"
 
 
 class RemoteControlClient:
@@ -332,7 +340,7 @@ def command_screenshot(client, rest, project_dir):
     destination = os.path.abspath(tokens[0]) if tokens else None
     width, height = parse_size(tokens[1]) if len(tokens) > 1 else (1920, 1080)
 
-    shot_dir = os.path.join(project_dir, "Saved", "Screenshots", "WindowsEditor")
+    shot_dir = os.path.join(project_dir, "Saved", "Screenshots", EDITOR_SCREENSHOT_FOLDER)
     before = set(os.listdir(shot_dir)) if os.path.isdir(shot_dir) else set()
 
     client.python_run(

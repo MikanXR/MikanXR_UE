@@ -36,6 +36,17 @@ You need Unreal Engine 5.8 for Linux, which carries its own compiler, and a Mika
 
 The plugin publishes through Vulkan on Linux. Its `MikanXRVulkanExtensions` module loads before the renderer and asks for the device extensions that share each frame with Mikan as a DMA-BUF, with no copy. The module is built without RTTI there, since the engine's own classes carry no type information on Linux.
 
+### On macOS
+
+You need an Apple silicon Mac, Xcode with its Metal Toolchain component (`xcodebuild -downloadComponent MetalToolchain`), Unreal Engine for macOS, and a MikanXR checkout that has built its `INSTALL_CLIENT_SDK` target. The macOS path was proven on Unreal Engine 5.9. The test project's engine association stays 5.8, so do not commit the project file or any asset a newer editor resaves.
+
+1. Run `./BindUnrealEngine.sh <engine>/Engine`, for example `"/Users/Shared/Epic Games/UE_5.9/Engine"`. This writes `SetUnrealEngineVars_Mac.sh`.
+2. Run `./BindMikan.sh <MikanXR>/dist/ClientSDK/MacArm64`, which copies that SDK into the plugin. Its libraries are not committed.
+3. Run `./BuildEditor.sh`, then `./LaunchEditor.sh`. The first launch compiles the engine's shaders and takes a few minutes.
+4. Start Mikan and connect as on Windows.
+
+The plugin publishes through Metal on macOS, and Mikan carries each frame to its editor as a Syphon server. Unreal's Metal RHI hands out no command queue, so Mikan copies each capture on a queue of its own after the capture's GPU fence has passed. Syphon carries 8-bit buffers, so color above 1 is clamped on the way.
+
 The vendored headers are refreshed from the Linux SDK and are newer than the committed Windows libraries. Fetch a current `dist/ClientSDK/Win64` with `BindMikan.bat` before the next Windows build.
 
 ## Refreshing the MikanXR client SDK
