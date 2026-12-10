@@ -206,6 +206,7 @@ void UMikanCaptureComponent::PublishSharedStaging(int32 CameraId, int32 SlotInde
 		api != MikanClientGraphicsApi_Direct3D11 &&
 		api != MikanClientGraphicsApi_Direct3D12 &&
 		api != MikanClientGraphicsApi_OpenGL &&
+		api != MikanClientGraphicsApi_Metal &&
 		api != MikanClientGraphicsApi_Vulkan)
 	{
 		return;

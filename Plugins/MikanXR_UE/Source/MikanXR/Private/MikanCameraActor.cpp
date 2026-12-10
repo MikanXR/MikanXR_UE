@@ -685,6 +685,7 @@ bool AMikanFrameCaptureActor::EnsureRenderBuffers(int FrameBufferWidth, int Fram
 		api != MikanClientGraphicsApi_Direct3D11 &&
 		api != MikanClientGraphicsApi_Direct3D12 &&
 		api != MikanClientGraphicsApi_OpenGL &&
+		api != MikanClientGraphicsApi_Metal &&
 		api != MikanClientGraphicsApi_Vulkan)
 	{
 		return false;

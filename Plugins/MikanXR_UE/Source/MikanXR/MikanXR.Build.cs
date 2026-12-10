@@ -2,6 +2,7 @@
 
 using UnrealBuildTool;
 using System.IO;
+using System.Linq;
 
 public class MikanXR : ModuleRules
 {
@@ -46,10 +47,10 @@ public class MikanXR : ModuleRules
 	public MikanXR(ReadOnlyTargetRules Target) : base(Target)
 	{
 		// Nothing here needs RTTI any more: events are matched by eventTypeName. Windows keeps
-		// the flag it has always been built with. Linux cannot have it, since the engine's
-		// classes are compiled without type information there and a module deriving from them
-		// with RTTI on fails to link.
-		bUseRTTI = Target.Platform != UnrealTargetPlatform.Linux;
+		// the flag it has always been built with. Linux and macOS cannot have it, since the
+		// engine's classes are compiled without type information there and a module deriving
+		// from them with RTTI on fails to link.
+		bUseRTTI = Target.Platform == UnrealTargetPlatform.Win64;
 		PCHUsage = ModuleRules.PCHUsageMode.UseExplicitOrSharedPCHs;
 
 		PrivateIncludePaths.Add("MikanXR/Private");
@@ -157,30 +158,8 @@ public class MikanXR : ModuleRules
 		}
 		else if (Target.Platform == UnrealTargetPlatform.Linux)
 		{
-			// The client SDK's libc++ flavor, since the engine's own C++ runtime is libc++.
-			// A shared library is both what the module links and what it loads there.
-			string LinuxBinariesPath = Path.Combine(BinariesPath, "linux64");
-
-			// The libraries the SDK headers export from
-			string[] LinkedLibraries = { "libMikanClientAPI.so", "libMikanClientCore.so", "libMikanSerialization.so" };
-			// The rest of what those load, which this SDK ships
-			string[] RuntimeLibraries = { "libMikanCoreApp.so", "libMikanSharedTexture.so", "libMikanUtility.so", "libRefureku.so", "libglad.so" };
-
-			foreach (string Library in LinkedLibraries)
-			{
-				PublicAdditionalLibraries.Add(Path.Combine(LinuxBinariesPath, Library));
-			}
-
-			// Staged beside the module's own library, which looks there first, and where each
-			// Mikan library finds the others through its own run path
-			foreach (string Library in LinkedLibraries)
-			{
-				RuntimeDependencies.Add("$(BinaryOutputDir)/" + Library, Path.Combine(LinuxBinariesPath, Library));
-			}
-			foreach (string Library in RuntimeLibraries)
-			{
-				RuntimeDependencies.Add("$(BinaryOutputDir)/" + Library, Path.Combine(LinuxBinariesPath, Library));
-			}
+			// The client SDK's libc++ flavor, since the engine's own C++ runtime is libc++
+			LoadSharedLibrarySdk(Path.Combine(BinariesPath, "linux64"), ".so");
 
 			// The Vulkan client contract (MikanCoreVulkanTypes.h) and the RHI's native handles
 			PrivateDependencyModuleNames.Add("VulkanRHI");
@@ -188,8 +167,37 @@ public class MikanXR : ModuleRules
 
 			isLibrarySupported = true;
 		}
+		else if (Target.Platform == UnrealTargetPlatform.Mac)
+		{
+			// A Metal client hands Mikan the RHI's device and textures as they are, so the
+			// module needs nothing of the Metal RHI's own
+			LoadSharedLibrarySdk(Path.Combine(BinariesPath, "macarm64"), ".dylib");
+
+			isLibrarySupported = true;
+		}
 
 		return isLibrarySupported;
+	}
+
+	// On Linux and macOS a shared library is both what the module links and what it loads
+	private void LoadSharedLibrarySdk(string SdkBinariesPath, string Extension)
+	{
+		// The libraries the SDK headers export from
+		string[] LinkedLibraries = { "libMikanClientAPI", "libMikanClientCore", "libMikanSerialization" };
+		// The rest of what those load, which this SDK ships
+		string[] RuntimeLibraries = { "libMikanCoreApp", "libMikanSharedTexture", "libMikanUtility", "libRefureku", "libglad" };
+
+		foreach (string Library in LinkedLibraries)
+		{
+			PublicAdditionalLibraries.Add(Path.Combine(SdkBinariesPath, Library + Extension));
+		}
+
+		// Staged beside the module's own library, which looks there first, and where each
+		// Mikan library finds the others through its own run path
+		foreach (string Library in LinkedLibraries.Concat(RuntimeLibraries))
+		{
+			RuntimeDependencies.Add("$(BinaryOutputDir)/" + Library + Extension, Path.Combine(SdkBinariesPath, Library + Extension));
+		}
 	}
 
 	// Implemented this method for copying DLL to packaged project's Binaries folder
