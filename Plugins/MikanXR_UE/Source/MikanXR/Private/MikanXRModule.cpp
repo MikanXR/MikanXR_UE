@@ -153,7 +153,7 @@ void FMikanXRModule::StartupModule()
 	}
 	else
 	{
-		UE_LOG(MikanXRLog, Error, TEXT("Failed MikanXR API (error code: %d)"), Result);
+		UE_LOG(MikanXRLog, Error, TEXT("Failed MikanXR API (error code: %d)"), (int32)Result);
 	}
 }
 
