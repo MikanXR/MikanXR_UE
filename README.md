@@ -47,8 +47,6 @@ You need an Apple silicon Mac, Xcode with its Metal Toolchain component (`xcodeb
 
 The plugin publishes through Metal on macOS, and Mikan carries each frame to its editor as a Syphon server. Unreal's Metal RHI hands out no command queue, so Mikan copies each capture on a queue of its own after the capture's GPU fence has passed. Syphon carries 8-bit buffers, so color above 1 is clamped on the way.
 
-The vendored headers are refreshed from the Linux SDK and are newer than the committed Windows libraries. Fetch a current `dist/ClientSDK/Win64` with `BindMikan.bat` before the next Windows build.
-
 ## Refreshing the MikanXR client SDK
 
 The plugin vendors the MikanXR client SDK under `Plugins/MikanXR_UE/ThirdParty/MikanXR`. To update it after a MikanXR client API change:
