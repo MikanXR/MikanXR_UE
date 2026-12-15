@@ -24,6 +24,11 @@ public:
 	static FVector MikanVector3fToFVector(const MikanVector3f& v);
 	static FVector2D MikanVector2fToFVector2D(const MikanVector2f& v);
 	static FQuat MikanQuatToFQuat(const MikanQuatf& q);
+	// The inverses of MikanTransformToFTransform and MikanQuatToFQuat
+	static MikanTransform FTransformToMikanTransform(
+		const FTransform& xform,
+		const float MetersToUU);
+	static MikanQuatf FQuatToMikanQuat(const FQuat& q);
 	static MikanVector3f FVectorToMikanVector3f(const FVector& v);
 	static void ExtractCameraIntrinsicMatrixParameters(
 		const MikanMatrix3d& IntrinsicMatrix,

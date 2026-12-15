@@ -82,6 +82,18 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Mikan|Debug")
 	static TArray<FString> ClearMikanActors();
 
+	// -- Avatar recording in the resolved world -----
+	// The avatar recorder's state as "recorder_<field> <value>", then "avatar <index> <field> <value>"
+	// for every UMikanRecordableAvatarComponent registered with the Mikan client
+	UFUNCTION(BlueprintCallable, Category = "Mikan|Debug")
+	static TArray<FString> GetAvatarStatus();
+
+	// One line per joint of a registered avatar: the joint's index, its bone's index in the mesh
+	// (-1 for a joint with no bone), the bone's reference pose in component space as a location
+	// in Unreal units and a quaternion (x, y, z, w), then the joint's name
+	UFUNCTION(BlueprintCallable, Category = "Mikan|Debug")
+	static TArray<FString> DescribeAvatarJoints(int32 AvatarIndex);
+
 private:
 	static UWorld* ResolveDebugWorld();
 	static class UMikanEngineSubsystem* FindEngineSubsystem(TArray<FString>& OutLines);

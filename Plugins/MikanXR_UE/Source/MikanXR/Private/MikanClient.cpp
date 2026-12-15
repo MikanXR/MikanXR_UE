@@ -1,4 +1,5 @@
 #include "MikanClient.h"
+#include "MikanAvatarRecorder.h"
 #include "MikanEngineSubsystem.h"
 #include "MikanDataStore.h"
 #include "IMikanXRModule.h"
@@ -6,6 +7,8 @@
 #include "MikanMath.h"
 #include "MikanCameraEvents.h"
 #include "MikanCompositorEvents.h"
+#include "MikanRecordableAvatarComponent.h"
+#include "MikanRecordingEvents.h"
 #include "MikanAPI.h"
 #include "Engine/World.h"
 #include "GameFramework/WorldSettings.h"
@@ -71,6 +74,8 @@ AMikanClient::AMikanClient(const FObjectInitializer& ObjectInitializer)
 	ModelShapeDepthMaterial = BasicMaterial.Object;
 	ModelStencilShadowMaterial = StencilShadowMaterial.Object;
 	ShadowDivideMaterial = DefaultShadowDivideMaterial.Object;
+
+	AvatarRecorder = MakeShared<FMikanAvatarRecorder>();
 }
 
 void AMikanClient::PostRegisterAllComponents()
@@ -93,6 +98,14 @@ void AMikanClient::BeginPlay()
 	Super::BeginPlay();
 
 	SyncAllSpawnedActors();
+}
+
+void AMikanClient::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	// A shot left open would refuse the next play session's first shot
+	AvatarRecorder->HandleDisconnected(TEXT("play ended"));
+
+	Super::EndPlay(EndPlayReason);
 }
 
 UClass* AMikanClient::GetMikanActorClassForSystem(const FString& SystemName) const
@@ -205,6 +218,10 @@ void AMikanClient::BindToEngineSubsystem()
 	EngineSubsystem->OnCameraNewPropertiesRaw.AddUObject(this, &AMikanClient::HandleCameraNewPropertiesRaw);
 	EngineSubsystem->OnCompositorStartedRaw.AddUObject(this, &AMikanClient::HandleCompositorStartedRaw);
 	EngineSubsystem->OnCompositorStoppedRaw.AddUObject(this, &AMikanClient::HandleCompositorStoppedRaw);
+	EngineSubsystem->OnRecordingStartedRaw.AddUObject(this, &AMikanClient::HandleRecordingStartedRaw);
+	EngineSubsystem->OnRecordingShotStartedRaw.AddUObject(this, &AMikanClient::HandleRecordingShotStartedRaw);
+	EngineSubsystem->OnRecordingShotStoppedRaw.AddUObject(this, &AMikanClient::HandleRecordingShotStoppedRaw);
+	EngineSubsystem->OnRecordingStoppedRaw.AddUObject(this, &AMikanClient::HandleRecordingStoppedRaw);
 
 	DataStore = EngineSubsystem->GetDataStore();
 	DataStore->OnComponentListChanged.AddUObject(this, &AMikanClient::HandleComponentListChanged);
@@ -262,6 +279,10 @@ void AMikanClient::UnbindFromEngineSubsystem()
 		EngineSubsystem->OnCameraNewPropertiesRaw.RemoveAll(this);
 		EngineSubsystem->OnCompositorStartedRaw.RemoveAll(this);
 		EngineSubsystem->OnCompositorStoppedRaw.RemoveAll(this);
+		EngineSubsystem->OnRecordingStartedRaw.RemoveAll(this);
+		EngineSubsystem->OnRecordingShotStartedRaw.RemoveAll(this);
+		EngineSubsystem->OnRecordingShotStoppedRaw.RemoveAll(this);
+		EngineSubsystem->OnRecordingStoppedRaw.RemoveAll(this);
 	}
 }
 
@@ -598,6 +619,66 @@ AMikanTransformActor* AMikanClient::GetTransformActorById(int32 TransformID)
 	return const_cast<AMikanTransformActor*>(GetTransformActorByIdConst(TransformID));
 }
 
+int64 AMikanClient::TakeClientFrameIndex(int32 CameraId)
+{
+	UMikanEngineSubsystem* EngineSubsystem = UMikanEngineSubsystem::Get();
+
+	return EngineSubsystem ? EngineSubsystem->TakeClientFrameIndex(CameraId) : -1;
+}
+
+int64 AMikanClient::GetLastClientFrameIndex(int32 CameraId) const
+{
+	const UMikanEngineSubsystem* EngineSubsystem = UMikanEngineSubsystem::Get();
+
+	return EngineSubsystem ? EngineSubsystem->GetLastClientFrameIndex(CameraId) : -1;
+}
+
+bool AMikanClient::RegisterMikanAvatar(UMikanRecordableAvatarComponent* Avatar)
+{
+	if (Avatar != nullptr && !RegisteredAvatars.Contains(Avatar))
+	{
+		RegisteredAvatars.Add(Avatar);
+		return true;
+	}
+
+	return false;
+}
+
+void AMikanClient::UnregisterMikanAvatar(UMikanRecordableAvatarComponent* Avatar)
+{
+	RegisteredAvatars.Remove(Avatar);
+}
+
+bool AMikanClient::CanRecordAvatars() const
+{
+	const UWorld* World = GetWorld();
+
+	return World && World->IsGameWorld() && HasActorBegunPlay();
+}
+
+void AMikanClient::SampleAvatarPoses(int32 CameraId, const FTransform& StageToWorld, TArray<FMikanAvatarPoseSample>& OutSamples)
+{
+	OutSamples.Reset();
+	if (CanRecordAvatars())
+	{
+		const float MetersToUU = GetWorld()->GetWorldSettings()->WorldToMeters;
+		AvatarRecorder->SampleCapture(CameraId, StageToWorld, MetersToUU, RegisteredAvatars, OutSamples);
+	}
+}
+
+void AMikanClient::WriteAvatarPoses(int64 ClientFrameIndex, const TArray<FMikanAvatarPoseSample>& Samples)
+{
+	if (Samples.Num() > 0 && CanRecordAvatars())
+	{
+		AvatarRecorder->WriteCapture(ClientFrameIndex, Samples);
+	}
+}
+
+void AMikanClient::DescribeAvatarRecorder(TArray<FString>& OutLines) const
+{
+	AvatarRecorder->Describe(OutLines);
+}
+
 const FTransform* AMikanClient::GetSavedStageTransform(int32 StageId) const
 {
 	return StageTransforms.Find(StageId);
@@ -620,6 +701,8 @@ void AMikanClient::HandleMikanConnected()
 
 void AMikanClient::HandleMikanDisconnected()
 {
+	AvatarRecorder->HandleDisconnected(TEXT("disconnected"));
+
 	SyncAllSpawnedActors();
 
 	if (OnMikanDisconnected.IsBound())
@@ -666,4 +749,36 @@ void AMikanClient::HandleCompositorStoppedRaw(const MikanCompositorStoppedEvent&
 {
 	if (OnCompositorStopped.IsBound())
 		OnCompositorStopped.Broadcast(StoppedEvent.compositor_id, StoppedEvent.camera_id);
+}
+
+void AMikanClient::HandleRecordingStartedRaw(const MikanRecordingStartedEvent& StartedEvent)
+{
+	if (CanRecordAvatars())
+	{
+		AvatarRecorder->HandleRecordingStarted(StartedEvent);
+	}
+}
+
+void AMikanClient::HandleRecordingShotStartedRaw(const MikanRecordingShotStartedEvent& ShotStartedEvent)
+{
+	if (CanRecordAvatars())
+	{
+		AvatarRecorder->HandleShotStarted(ShotStartedEvent, RegisteredAvatars);
+	}
+}
+
+void AMikanClient::HandleRecordingShotStoppedRaw(const MikanRecordingShotStoppedEvent& ShotStoppedEvent)
+{
+	if (CanRecordAvatars())
+	{
+		AvatarRecorder->HandleShotStopped(ShotStoppedEvent);
+	}
+}
+
+void AMikanClient::HandleRecordingStoppedRaw(const MikanRecordingStoppedEvent& StoppedEvent)
+{
+	if (CanRecordAvatars())
+	{
+		AvatarRecorder->HandleRecordingStopped(StoppedEvent);
+	}
 }

@@ -6,6 +6,7 @@
 #include "MikanClientTypes.h"
 #include "MikanVideoSourceTypes.h"
 #include "MikanCameraTypes.h"
+#include "MikanAvatarRecorder.h"
 #include "MikanClient.h"
 #include "MikanDataStore.h"
 #include "RHIFwd.h"
@@ -186,9 +187,17 @@ protected:
 	// pipeline through the staging ring, one slot and one fence each.
 	struct FInFlightCapture
 	{
+		// The editor video frame the capture answers, -1 for a free-running capture
 		int64 FrameIndex = -1;
+		// The client's own index for the capture, taken from the owning AMikanClient when the
+		// capture begins. -1 when there was no client to take one from.
+		int64 ClientFrameIndex = -1;
 		int32 SlotIndex = 0;
 		uint64 BeginFrame = 0;
+		// The poses of the recorded avatars as the capture began, written under the client
+		// frame index once the capture publishes. Empty outside a shot of this camera, and
+		// dropped with the capture when the capture state is reset.
+		TArray<FMikanAvatarPoseSample> AvatarPoses;
 	};
 	TArray<FInFlightCapture> InFlightCaptures;
 	TArray<FGPUFenceRHIRef> SlotFences;

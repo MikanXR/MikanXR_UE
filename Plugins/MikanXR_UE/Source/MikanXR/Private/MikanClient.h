@@ -57,6 +57,7 @@ public:
 	virtual void PostRegisterAllComponents() override;
 	virtual void Destroyed() override;
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 	UFUNCTION(BlueprintCallable, Category = "Mikan")
 	void SetActiveMikanScene(class AMikanSceneActor* DesiredScene);
@@ -136,6 +137,29 @@ public:
 	class AMikanTransformActor* GetTransformActorById(int32 TransformID);
 
 	inline const TMap<FString, FMikanSystemActors>& GetSystemActorTable() const { return SystemActorTable; }
+
+	// The client's own index for each capture of each camera, which a publish carries as
+	// client_frame_index and the avatar poses of that capture are written under. The counts
+	// are held by the engine subsystem, so they outlive this actor.
+	// Returns the index of the camera's next capture, counting from 0.
+	int64 TakeClientFrameIndex(int32 CameraId);
+	// The index the camera's last capture took, or -1 before its first
+	int64 GetLastClientFrameIndex(int32 CameraId) const;
+
+	// Avatar recording. A character's UMikanRecordableAvatarComponent registers itself here,
+	// and while the editor records a take through a camera this client renders, each capture
+	// of that camera carries the avatars' poses into the take.
+	bool RegisterMikanAvatar(class UMikanRecordableAvatarComponent* Avatar);
+	void UnregisterMikanAvatar(class UMikanRecordableAvatarComponent* Avatar);
+	inline const TArray<TObjectPtr<class UMikanRecordableAvatarComponent>>& GetRegisteredMikanAvatars() const { return RegisteredAvatars; }
+
+	// Called by a camera's capture actor as a capture begins, after its scene captures are
+	// queued. StageToWorld is the transform the camera's pose is relative to.
+	void SampleAvatarPoses(int32 CameraId, const FTransform& StageToWorld, TArray<struct FMikanAvatarPoseSample>& OutSamples);
+	// Called once that capture has published, on the game thread
+	void WriteAvatarPoses(int64 ClientFrameIndex, const TArray<struct FMikanAvatarPoseSample>& Samples);
+	// "<field> <value>" per line of the avatar recorder's state
+	void DescribeAvatarRecorder(TArray<FString>& OutLines) const;
 
 	const FTransform* GetSavedStageTransform(int32 StageId) const;
 	void SetSavedStageTransform(int32 StageId, const FTransform& Transform);
@@ -275,6 +299,14 @@ protected:
 	void HandleCameraNewPropertiesRaw(const struct MikanCameraNewPropertiesEvent& NewPropertiesEvent);
 	void HandleCompositorStartedRaw(const struct MikanCompositorStartedEvent& StartedEvent);
 	void HandleCompositorStoppedRaw(const struct MikanCompositorStoppedEvent& StoppedEvent);
+	void HandleRecordingStartedRaw(const struct MikanRecordingStartedEvent& StartedEvent);
+	void HandleRecordingShotStartedRaw(const struct MikanRecordingShotStartedEvent& ShotStartedEvent);
+	void HandleRecordingShotStoppedRaw(const struct MikanRecordingShotStoppedEvent& ShotStoppedEvent);
+	void HandleRecordingStoppedRaw(const struct MikanRecordingStoppedEvent& StoppedEvent);
+
+	// Only the client of a playing world records avatars. The editor world's client hears the
+	// same recording events and has no capture to write a pose beside.
+	bool CanRecordAvatars() const;
 
 	void SyncAllSpawnedActors();
 	void HandleComponentListChanged(const UMikanComponentSystem* System);
@@ -299,6 +331,11 @@ protected:
 	class AMikanSceneActor* ActiveMikanScene = nullptr;
 	UPROPERTY(Transient)
 	TArray<class UMikanRenderableComponent*> RegisteredRenderables;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<class UMikanRecordableAvatarComponent>> RegisteredAvatars;
+
+	TSharedPtr<class FMikanAvatarRecorder> AvatarRecorder;
 
 #if WITH_EDITOR
 	EEditorFetchStatus EditorFetchStatus = EEditorFetchStatus::Idle;

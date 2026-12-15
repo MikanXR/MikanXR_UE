@@ -108,6 +108,10 @@ AMikanFrameCaptureActor::AMikanFrameCaptureActor(const FObjectInitializer& Objec
 	: Super(ObjectInitializer)
 {
 	PrimaryActorTick.bCanEverTick = true;
+	// Capture after the frame's animation, physics, and camera updates have run. Skeletal meshes
+	// evaluate from TG_PrePhysics on, with no order against an actor ticking in that group, so a
+	// capture taken there can show the previous frame's pose.
+	PrimaryActorTick.TickGroup = TG_PostUpdateWork;
 
 	CameraRoot = CreateDefaultSubobject<USceneComponent>(TEXT("CameraRoot"));
 	RootComponent = CameraRoot;
@@ -444,11 +448,30 @@ void AMikanFrameCaptureActor::BeginCapture(int64 FrameIndex)
 			RHICmdList.WriteGPUFence(Fence);
 		});
 
+	// The index is taken per capture rather than per publish, since what is sampled alongside
+	// the capture has to be written under the index its publish will carry
+	const AMikanCameraActor* CameraActor = GetOwnerCameraActor();
+	AMikanClient* MikanClient = CameraActor ? CameraActor->GetOwnerMikanClient() : nullptr;
+
 	FInFlightCapture InFlight;
 	InFlight.FrameIndex = FrameIndex;
+	InFlight.ClientFrameIndex = MikanClient ? MikanClient->TakeClientFrameIndex(OwnerCameraId) : -1;
 	InFlight.SlotIndex = SlotIndex;
 	InFlight.BeginFrame = GFrameCounter;
-	InFlightCaptures.Add(InFlight);
+
+	// The avatars are sampled here, on the tick whose scene the captures just queued render,
+	// so the recorded pose is the pose in the picture. The camera's pose is relative to
+	// whatever this actor is attached to, and so are the avatars' roots.
+	if (MikanClient)
+	{
+		const USceneComponent* StageComponent = GetRootComponent()->GetAttachParent();
+		MikanClient->SampleAvatarPoses(
+			OwnerCameraId,
+			StageComponent ? StageComponent->GetComponentTransform() : FTransform::Identity,
+			InFlight.AvatarPoses);
+	}
+
+	InFlightCaptures.Add(MoveTemp(InFlight));
 	StatCapturesThisWindow++;
 }
 
@@ -468,7 +491,8 @@ void AMikanFrameCaptureActor::TryPublishCaptures()
 		{
 			const int32 SlotIndex = InFlight.SlotIndex;
 			const int64 FrameIndex = InFlight.FrameIndex;
-			auto PublishSlot = [this, SlotIndex, FrameIndex]()
+			const int64 ClientFrameIndex = InFlight.ClientFrameIndex;
+			auto PublishSlot = [this, SlotIndex, FrameIndex, ClientFrameIndex]()
 			{
 				ColorCaptureComponent->PublishSharedStaging(OwnerCameraId, SlotIndex);
 				if (DepthCaptureComponent)
@@ -477,10 +501,13 @@ void AMikanFrameCaptureActor::TryPublishCaptures()
 				}
 				ShadowCaptureComponent->PublishSharedStaging(OwnerCameraId, SlotIndex);
 
-				// A free-running capture carries no frame index; the editor serves its newest texture
+				// A free-running capture carries no frame index; the editor serves its newest texture.
+				// Every capture carries the client's own index. Left at -1, the editor takes the
+				// frame index in its place.
 				PublishCameraRenderTargetTextures frameInfo;
 				frameInfo.camera_id = OwnerCameraId;
 				frameInfo.frame_index = FrameIndex;
+				frameInfo.client_frame_index = ClientFrameIndex;
 
 				MikanAPI->sendRequest(frameInfo);
 			};
@@ -498,6 +525,18 @@ void AMikanFrameCaptureActor::TryPublishCaptures()
 #endif
 			{
 				PublishSlot();
+			}
+
+			// The poses go into the take under the index the publish just carried, from this
+			// thread on every platform
+			if (InFlight.AvatarPoses.Num() > 0)
+			{
+				const AMikanCameraActor* CameraActor = GetOwnerCameraActor();
+				AMikanClient* MikanClient = CameraActor ? CameraActor->GetOwnerMikanClient() : nullptr;
+				if (MikanClient)
+				{
+					MikanClient->WriteAvatarPoses(InFlight.ClientFrameIndex, InFlight.AvatarPoses);
+				}
 			}
 		}
 

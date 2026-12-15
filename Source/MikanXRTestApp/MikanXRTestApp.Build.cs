@@ -7,5 +7,8 @@ public class MikanXRTestApp : ModuleRules
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine" });
+
+		// The demo character carries the plugin's avatar component
+		PrivateDependencyModuleNames.Add("MikanXR");
 	}
 }

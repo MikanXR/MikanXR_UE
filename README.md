@@ -22,6 +22,24 @@ You need Windows, Visual Studio 2022 with the Unreal C++ workload, and Unreal En
 
 `BuildPlugin.bat` compiles the plugin on its own, outside the test project, the way a consumer's project builds it. Run it before a release.
 
+### The demo character
+
+The `MikanTest` map holds `Polybot`, a small robot that moves by itself, so the project can record an avatar into a Mikan take with nothing else set up. See the plugin README's Avatar recording section for what a take holds.
+
+- The model is `Content/Characters/Polybot/Polybot.vrm`, a CC0 character from the 100Avatars collection. `LICENSE.md` beside it records where it came from.
+- The assets beside it were imported with VRM4U and need the VRM4U plugin in `Plugins/VRM4U` to load.
+- The actor is an `AMikanTestAvatarActor`, a class of the project's own module in `Source/MikanXRTestApp`. It carries the plugin's `MikanRecordableAvatarComponent` and a `MikanRenderableComponent`. While the level plays it sways the bones in its `BoneSways` list and runs the morph targets in its `MorphTargetNames` list.
+- The avatar component's `ModelFilePath` is the model's path relative to the project folder, so a recording finds the file on any checkout.
+- The robot stands at `(44.1, 2.7, 0)` at a scale of 0.06, about 6 cm tall, which suits a camera on a tabletop stage. A Mikan camera's actor appears while the level plays, placed by the Mikan scene. Move and scale the robot to where your camera looks.
+
+To record it:
+
+1. Start Mikan with a project that has a take recorder output, connect, and play the level in the editor.
+2. Run `python Plugins/MikanXR_UE/Tools/ue_automate.py "avatar status"`. The robot is ready when `model_state` reads `ready`.
+3. Record a take in Mikan through a camera this project renders. Once the recording stops, the shot folder holds the robot in `avatars.json` and the model under `shared/avatars`.
+
+The VRM4U copy this was imported with is a 5.5 build of the plugin. On 5.8 it compiles and imports the skeleton and the mesh, but it imports no morph targets, so the robot's takes hold joint poses and no morph weights.
+
 ### On Linux
 
 You need Unreal Engine 5.8 for Linux, which carries its own compiler, and a MikanXR checkout that has run its `InitialSetup.sh`.

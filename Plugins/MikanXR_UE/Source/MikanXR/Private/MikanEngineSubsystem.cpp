@@ -11,6 +11,7 @@
 #include "MikanLightRequests.h"
 #include "MikanPropertyEvents.h"
 #include "MikanPropertyRequests.h"
+#include "MikanRecordingEvents.h"
 #include "MikanRemoteControlRequests.h"
 #include "MikanRemoteControlEvents.h"
 #include "MikanScriptEvents.h"
@@ -153,6 +154,20 @@ bool UMikanEngineSubsystem::Tick(float DeltaTime)
 	}
 
 	return true;
+}
+
+int64 UMikanEngineSubsystem::TakeClientFrameIndex(int32 CameraId)
+{
+	int64& NextIndex = NextClientFrameIndexByCamera.FindOrAdd(CameraId, 0);
+
+	return NextIndex++;
+}
+
+int64 UMikanEngineSubsystem::GetLastClientFrameIndex(int32 CameraId) const
+{
+	const int64* NextIndex = NextClientFrameIndexByCamera.Find(CameraId);
+
+	return NextIndex ? *NextIndex - 1 : -1;
 }
 
 UMikanEngineSubsystem::FMikanRequestHandle UMikanEngineSubsystem::SendRequestAsync(
@@ -319,6 +334,24 @@ void UMikanEngineSubsystem::HandleMikanEvent(MikanEventPtr mikanEvent)
 		auto remoteControlEvent = std::static_pointer_cast<MikanRemoteControlEvent>(mikanEvent);
 		HandleRemoteControlEvent(*remoteControlEvent.get());
 	}
+	else if (mikanEvent->eventTypeName == "MikanRecordingStartedEvent")
+	{
+		OnRecordingStartedRaw.Broadcast(*std::static_pointer_cast<MikanRecordingStartedEvent>(mikanEvent));
+	}
+	else if (mikanEvent->eventTypeName == "MikanRecordingShotStartedEvent")
+	{
+		OnRecordingShotStartedRaw.Broadcast(*std::static_pointer_cast<MikanRecordingShotStartedEvent>(mikanEvent));
+	}
+	else if (mikanEvent->eventTypeName == "MikanRecordingShotStoppedEvent")
+	{
+		OnRecordingShotStoppedRaw.Broadcast(*std::static_pointer_cast<MikanRecordingShotStoppedEvent>(mikanEvent));
+	}
+	else if (mikanEvent->eventTypeName == "MikanRecordingStoppedEvent")
+	{
+		OnRecordingStoppedRaw.Broadcast(*std::static_pointer_cast<MikanRecordingStoppedEvent>(mikanEvent));
+	}
+	// Any other event is dropped without a log line. MikanSceneChangedEvent is one of them: the
+	// current scene is followed through the scene system's current_scene_id property instead.
 }
 
 void UMikanEngineSubsystem::HandleMikanConnected()
