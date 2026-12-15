@@ -57,6 +57,31 @@ FQuat FMikanMath::MikanQuatToFQuat(const MikanQuatf& q)
 	return FQuat(-q.x, -q.z, -q.y, q.w);
 }
 
+MikanTransform FMikanMath::FTransformToMikanTransform(
+	const FTransform& xform,
+	const float MetersToUU)
+{
+	const FVector Scale= xform.GetScale3D();
+
+	MikanTransform Result;
+	Result.position= FVectorToMikanVector3f(xform.GetLocation() / MetersToUU);
+	Result.rotation= FQuatToMikanQuat(xform.GetRotation());
+	Result.scale= {(float)Scale.X, (float)Scale.Z, (float)Scale.Y};
+
+	return Result;
+}
+
+MikanQuatf FMikanMath::FQuatToMikanQuat(const FQuat& q)
+{
+	MikanQuatf Result;
+	Result.w= (float)q.W;
+	Result.x= (float)-q.X;
+	Result.y= (float)-q.Z;
+	Result.z= (float)-q.Y;
+
+	return Result;
+}
+
 MikanVector3f FMikanMath::FVectorToMikanVector3f(const FVector& v)
 {
 	return {(float)v.X, (float)v.Z, (float)v.Y};

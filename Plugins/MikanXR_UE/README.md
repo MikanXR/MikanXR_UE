@@ -14,6 +14,41 @@ A scene names the camera it is shot through in `camera_id` and its lighting prob
 
 `AMikanClient::SetActiveMikanScene` is still Blueprint callable and still fires the `OnSceneActivated` / `OnSceneDeactivated` events, so a Blueprint can override the choice. The next `current_scene_id` change from the editor takes it back.
 
+## Avatar recording
+
+A character can be written into the takes the Mikan editor records, so a take carries the performance as well as the plate. An offline renderer, such as the MikanXR_Blender add-on, rebuilds the character from its model file and the recorded poses.
+
+Add a `MikanRecordableAvatarComponent` to the actor that owns the character's skeletal mesh. Nothing else is needed for a character VRM4U imported. While a take records through a camera this client renders, the plugin writes every enabled avatar's pose beside each capture it publishes for that camera, and once the recording stops it uploads the poses and each avatar's model file to the editor.
+
+The component's properties:
+
+- `SkeletalMeshComponent`: the mesh to record. Unset takes the owner's first skeletal mesh component that has a mesh.
+- `ModelFilePath`: the absolute path of the model file the mesh was imported from. Empty takes the path VRM4U kept in the mesh asset.
+- `AvatarName`: the avatar's name in the take. Empty takes the owner's name.
+- `bRecordingEnabled`: off keeps the avatar out of recordings without removing the component.
+
+What is recorded:
+
+- **The joints are the model file's nodes, under the file's names.** VRM4U renames bones on import, for example `Upper leg.L` becomes `Upper-leg_L`, so the plugin reads the file's glTF JSON and finds each node's bone by the same rule. A node the mesh has no bone for stays at its rest pose, and the log names how many there are.
+
+- **Poses are in the file's own space**, in meters with +Y up, not in Unreal's. The plugin takes each bone's component space pose back through VRM4U's import map, and measures the import scale from the mesh, so no import option has to be repeated.
+
+- **The morph targets are the mesh's**, under the file's names for them, with weights from 0 to 1.
+
+- **The model file travels with the take**, named by its SHA-256. The file is read and hashed once per path on a worker thread when play begins, and the avatar joins a recording once the hash is known.
+
+- **Each pose is the pose in the picture.** The capture actor ticks after animation, samples the avatars as it queues a capture, and writes them when that capture publishes, under the same client frame index.
+
+`python Plugins/MikanXR_UE/Tools/ue_automate.py "avatar status"` reports each avatar's model, joint and morph counts, and the recorder's state. `rest_error_mm` and `rest_error_degrees` say how far the mesh's reference pose, read back through the import map, sits from the file's rest pose. Both stay near zero for a VRM4U import.
+
+Limits:
+
+- A mesh with no model file still records, as its own bones under Unreal's names, but a renderer has no model to put the poses on. This is what a character not imported by VRM4U gets unless `ModelFilePath` names a glTF file whose node names match the bones.
+- The path VRM4U keeps is the absolute path of the file at import. If the file has moved, set `ModelFilePath`. A packaged build may not carry the asset data at all.
+- VRM4U replaces a bone name that holds a character outside ASCII with a generated name, which the plugin cannot match. Those joints stay at rest.
+- A VRM 1.0 character follows the same path with the file's rest pose turned to face the way a VRM 0.x file does. It has not been run.
+- Recording runs in a playing world only: play in editor, a `-game` launch, or a packaged build. Ending play during a recording closes the shot's poses and uploads nothing.
+
 ## Automation
 
 The plugin can be driven and inspected from outside the process through Unreal's Remote Control HTTP API, which the editor starts on `http://127.0.0.1:30010` when the Remote Control plugin is enabled. `Tools/ue_automate.py` is the checked-in client. It mirrors the shape of the MikanXR editor's `tools/automate.py`: each argument is one command, each reply is echoed after a `> command` line, and a failure exits nonzero.
@@ -32,7 +67,7 @@ python Plugins/MikanXR_UE/Tools/ue_automate.py "pie start" "until:pie status:tru
 
 ### Commands
 
-The `mikan` commands call `UMikanDebugLibrary`, a static function library in the plugin at the fixed object path `/Script/MikanXR.Default__MikanDebugLibrary`, so a drive needs no discovery step to start. Replies are one record or one `<field> <value>` per line. A failure is a single line beginning `error:`.
+The `mikan` and `avatar` commands call `UMikanDebugLibrary`, a static function library in the plugin at the fixed object path `/Script/MikanXR.Default__MikanDebugLibrary`, so a drive needs no discovery step to start. Replies are one record or one `<field> <value>` per line. A failure is a single line beginning `error:`.
 
 - `mikan status` replies the connection state, the pending async request count, and the client info the plugin registered with Mikan
 - `mikan connect` / `mikan disconnect` set the subsystem's wants-to-be-connected flag, the same switch as the details panel buttons
@@ -46,6 +81,8 @@ The `mikan` commands call `UMikanDebugLibrary`, a static function library in the
 - `mikan actors` lists spawned actors as `<system> <transformId> <parentTransformId> <actorPath>`
 - `mikan actor <transformId>` dumps one spawned actor's class, path, attachment, and relative and world transforms
 - `mikan refetch` / `mikan clear` are the details panel's Fetch From Mikan and Clear Editor Actors buttons (editor only)
+- `avatar status` replies the avatar recorder's state as `recorder_<field> <value>` lines, then `avatar <index> <field> <value>` lines for every recordable avatar in the level
+- `avatar joints <index>` lists one avatar's joints: the joint index, the bone index in the mesh (`-1` for a joint with no bone), the bone's reference pose in component space, and the joint's name
 
 Actor queries run against the PIE world while a session is running, otherwise the editor world, so the object paths they reply are the ones the raw Remote Control commands need at that moment.
 
@@ -74,7 +111,7 @@ Client side:
 
 ### Limits
 
-- The Python commands need the editor. The Python plugin is not part of packaged builds, so in a `-game` or packaged process only `info`, `property`, `call`, `describe`, and the `mikan` commands answer, and only when the process is launched with `-RCWebControlEnable`.
+- The Python commands need the editor. The Python plugin is not part of packaged builds, so in a `-game` or packaged process only `info`, `property`, `call`, `describe`, and the `mikan` and `avatar` commands answer, and only when the process is launched with `-RCWebControlEnable`.
 - Remote Control resolves object paths verbatim. A PIE actor lives under a `UEDPIE_0_` package, which is why `mikan actors` and `actors` reply full paths rather than names.
 - `mikan stage`, `push`, `pop`, and `rc` block on the Mikan editor's reply and answer an error when not connected.
 - Requests carry a fifteen second deadline. If one goes unanswered the fetch fails instead of hanging, the log names the likely cause, and the details panel shows `Fetch failed`. `mikan fetchstatus` reports the same state the panel shows. Reconnecting with `mikan disconnect` then `mikan connect` rebuilds the store. This is a safety net: the stall it was written for came from the Mikan editor's websocket server and is fixed, so a timeout now means something genuinely went wrong.

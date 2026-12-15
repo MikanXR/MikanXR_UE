@@ -3,9 +3,12 @@
 #include "MikanDataStore.h"
 #include "MikanDMXDataStore.h"
 #include "MikanEngineSubsystem.h"
+#include "MikanRecordableAvatarComponent.h"
 #include "MikanTransformActor.h"
 #include "MikanAPI.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Engine/Engine.h"
+#include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 
@@ -431,6 +434,102 @@ TArray<FString> UMikanDebugLibrary::ClearMikanActors()
 #else
 	return ErrorLines(TEXT("clear is editor only"));
 #endif
+}
+
+// -- Avatar recording -----
+TArray<FString> UMikanDebugLibrary::GetAvatarStatus()
+{
+	TArray<FString> Lines;
+	AMikanClient* Client = FindMikanClient(Lines);
+	if (!Client)
+	{
+		return Lines;
+	}
+
+	Client->DescribeAvatarRecorder(Lines);
+
+	const TArray<TObjectPtr<UMikanRecordableAvatarComponent>>& Avatars = Client->GetRegisteredMikanAvatars();
+	Mikan::AppendDescribeLine(Lines, TEXT("avatar_count"), Avatars.Num());
+
+	for (int32 AvatarIndex = 0; AvatarIndex < Avatars.Num(); ++AvatarIndex)
+	{
+		UMikanRecordableAvatarComponent* Avatar = Avatars[AvatarIndex];
+		if (!Avatar)
+		{
+			continue;
+		}
+
+		// Reading the status builds the joints when they can be, so the counts are there to
+		// read before the first recording
+		const bool bStructureBuilt = Avatar->RefreshStructureIfChanged();
+
+		auto AppendAvatarLine = [&Lines, AvatarIndex](const TCHAR* FieldName, const FString& Value)
+		{
+			Lines.Add(FString::Printf(TEXT("avatar %d %s %s"), AvatarIndex, FieldName, *Value));
+		};
+
+		const TCHAR* ModelStateName = TEXT("none");
+		switch (Avatar->GetModelState())
+		{
+		case EMikanAvatarModelState::Reading: ModelStateName = TEXT("reading"); break;
+		case EMikanAvatarModelState::Ready: ModelStateName = TEXT("ready"); break;
+		case EMikanAvatarModelState::Failed: ModelStateName = TEXT("failed"); break;
+		default: break;
+		}
+
+		const USkeletalMeshComponent* MeshComponent = Avatar->GetResolvedMeshComponent();
+		const USkeletalMesh* Mesh = MeshComponent ? MeshComponent->GetSkeletalMeshAsset() : nullptr;
+		const bool bHasModelPath = !Avatar->GetResolvedModelFilePath().IsEmpty();
+		const int32 VrmMajorVersion = Avatar->GetModelVrmMajorVersion();
+
+		AppendAvatarLine(TEXT("name"), Avatar->GetResolvedAvatarName());
+		AppendAvatarLine(TEXT("component"), Avatar->GetPathName());
+		AppendAvatarLine(TEXT("recording_enabled"), Avatar->bRecordingEnabled ? TEXT("true") : TEXT("false"));
+		AppendAvatarLine(TEXT("mesh_component"), MeshComponent ? MeshComponent->GetName() : FString(TEXT("none")));
+		AppendAvatarLine(TEXT("mesh"), Mesh ? Mesh->GetPathName() : FString(TEXT("none")));
+		AppendAvatarLine(TEXT("model_state"), ModelStateName);
+		AppendAvatarLine(TEXT("model_path_source"),
+			!bHasModelPath ? TEXT("none") : Avatar->IsModelPathFromMeshAsset() ? TEXT("vrm4u") : TEXT("override"));
+		AppendAvatarLine(TEXT("model_path"), bHasModelPath ? Avatar->GetResolvedModelFilePath() : FString(TEXT("none")));
+		AppendAvatarLine(TEXT("model_sha256"), Avatar->GetModelSha256().IsEmpty() ? FString(TEXT("none")) : Avatar->GetModelSha256());
+		AppendAvatarLine(TEXT("model_vrm_version"),
+			VrmMajorVersion == INDEX_NONE ? FString(TEXT("none")) : FString::FromInt(VrmMajorVersion));
+		AppendAvatarLine(TEXT("structure_built"), bStructureBuilt ? TEXT("true") : TEXT("false"));
+		if (bStructureBuilt)
+		{
+			AppendAvatarLine(TEXT("joint_count"), FString::FromInt(Avatar->GetJointNames().Num()));
+			AppendAvatarLine(TEXT("unmapped_joint_count"), FString::FromInt(Avatar->GetUnmappedJointCount()));
+			AppendAvatarLine(TEXT("morph_count"), FString::FromInt(Avatar->GetMorphTargetNames().Num()));
+			AppendAvatarLine(TEXT("model_scale"), FString::Printf(TEXT("%g"), Avatar->GetModelScale()));
+			AppendAvatarLine(TEXT("rest_error_mm"), FString::Printf(TEXT("%.4f"), Avatar->GetRestTranslationErrorMeters() * 1000.0));
+			AppendAvatarLine(TEXT("rest_error_degrees"), FString::Printf(TEXT("%.4f"), Avatar->GetRestRotationErrorDegrees()));
+		}
+	}
+
+	return Lines;
+}
+
+TArray<FString> UMikanDebugLibrary::DescribeAvatarJoints(int32 AvatarIndex)
+{
+	TArray<FString> Lines;
+	AMikanClient* Client = FindMikanClient(Lines);
+	if (!Client)
+	{
+		return Lines;
+	}
+
+	const TArray<TObjectPtr<UMikanRecordableAvatarComponent>>& Avatars = Client->GetRegisteredMikanAvatars();
+	if (!Avatars.IsValidIndex(AvatarIndex) || !Avatars[AvatarIndex])
+	{
+		return ErrorLines(FString::Printf(TEXT("no avatar %d (see GetAvatarStatus)"), AvatarIndex));
+	}
+	if (!Avatars[AvatarIndex]->RefreshStructureIfChanged())
+	{
+		return ErrorLines(FString::Printf(TEXT("avatar %d has no joints yet: no mesh, or its model is still being read"), AvatarIndex));
+	}
+
+	Avatars[AvatarIndex]->DescribeJoints(Lines);
+	return Lines;
 }
 
 // -- Helpers -----

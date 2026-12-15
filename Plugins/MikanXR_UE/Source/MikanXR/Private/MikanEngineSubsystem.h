@@ -13,12 +13,20 @@ struct MikanCameraNewFrameEvent;
 struct MikanCameraNewPropertiesEvent;
 struct MikanCompositorStartedEvent;
 struct MikanCompositorStoppedEvent;
+struct MikanRecordingStartedEvent;
+struct MikanRecordingStoppedEvent;
+struct MikanRecordingShotStartedEvent;
+struct MikanRecordingShotStoppedEvent;
 
 // C++ multicast delegates for raw camera and compositor events (Mikan types not usable in Blueprint)
 DECLARE_MULTICAST_DELEGATE_OneParam(FMikanCameraNewFrameRawDelegate, const MikanCameraNewFrameEvent&);
 DECLARE_MULTICAST_DELEGATE_OneParam(FMikanCameraNewPropertiesRawDelegate, const MikanCameraNewPropertiesEvent&);
 DECLARE_MULTICAST_DELEGATE_OneParam(FMikanCompositorStartedRawDelegate, const MikanCompositorStartedEvent&);
 DECLARE_MULTICAST_DELEGATE_OneParam(FMikanCompositorStoppedRawDelegate, const MikanCompositorStoppedEvent&);
+DECLARE_MULTICAST_DELEGATE_OneParam(FMikanRecordingStartedRawDelegate, const MikanRecordingStartedEvent&);
+DECLARE_MULTICAST_DELEGATE_OneParam(FMikanRecordingStoppedRawDelegate, const MikanRecordingStoppedEvent&);
+DECLARE_MULTICAST_DELEGATE_OneParam(FMikanRecordingShotStartedRawDelegate, const MikanRecordingShotStartedEvent&);
+DECLARE_MULTICAST_DELEGATE_OneParam(FMikanRecordingShotStoppedRawDelegate, const MikanRecordingShotStoppedEvent&);
 
 // Blueprint-compatible delegates (shared with AMikanClient via this header)
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FMikanSimpleEvent);
@@ -50,6 +58,16 @@ public:
 	inline int32 GetPendingRequestCount() const { return PendingRequests.Num(); }
 	inline class UMikanDataStore* GetDataStore() const { return DataStore; }
 	inline class UMikanDMXDataStore* GetDMXDataStore() const { return DMXDataStore; }
+
+	// The client's own index for each capture of each camera, which a publish carries as
+	// client_frame_index and the avatar poses of that capture are written under. The editor
+	// joins the two in a recording, so an index must never come round again: the counts are
+	// keyed by camera id and held here, where neither a camera actor that is respawned or
+	// rebound, a play in editor session that ends, nor a reconnect restarts them.
+	// Returns the index of the camera's next capture, counting from 0.
+	int64 TakeClientFrameIndex(int32 CameraId);
+	// The index the camera's last capture took, or -1 before its first
+	int64 GetLastClientFrameIndex(int32 CameraId) const;
 
 	// -- Async request pump -----
 	// Callback invoked on the game thread when a response arrives (or the request times out).
@@ -117,6 +135,13 @@ public:
 	FMikanCompositorStartedRawDelegate OnCompositorStartedRaw;
 	FMikanCompositorStoppedRawDelegate OnCompositorStoppedRaw;
 
+	// Raw recording events, C++ only. A recording reads started, then shot started and shot
+	// stopped for each shot in order, then stopped.
+	FMikanRecordingStartedRawDelegate OnRecordingStartedRaw;
+	FMikanRecordingStoppedRawDelegate OnRecordingStoppedRaw;
+	FMikanRecordingShotStartedRawDelegate OnRecordingShotStartedRaw;
+	FMikanRecordingShotStoppedRawDelegate OnRecordingShotStoppedRaw;
+
 protected:
 	void HandleMikanEvent(MikanEventPtr mikanEvent);
 	void HandleMikanConnected();
@@ -150,6 +175,9 @@ protected:
 
 	TArray<FMikanPendingRequest> PendingRequests;
 	FMikanRequestHandle NextRequestHandle = 0;
+
+	// The next client frame index of each camera id. Entries are never removed or reset.
+	TMap<int32, int64> NextClientFrameIndexByCamera;
 
 	FTickerDelegate TickDelegate;
 	FTSTicker::FDelegateHandle TickDelegateHandle;

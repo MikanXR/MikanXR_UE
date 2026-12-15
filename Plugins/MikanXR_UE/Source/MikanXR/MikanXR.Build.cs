@@ -79,9 +79,19 @@ public class MikanXR : ModuleRules
 				"StaticMeshDescription",
 				"ProceduralMeshComponent",
 				// Model geometry is fetched as a GLB from the editor's HTTP server
-				"HTTP"
+				"HTTP",
+				// A recorded avatar's model file is read as glTF JSON, its nodes are matched to
+				// bones by the engine's rule for bone names, and the file is named by its SHA-256
+				"Json",
+				"InterchangeCore",
+				"PlatformCrypto",
+				"PlatformCryptoTypes"
 			}
 		);
+
+		// The module that holds the hasher was renamed in 5.6
+		bool bHasPlatformCryptoContext = Target.Version.MajorVersion > 5 || Target.Version.MinorVersion >= 6;
+		PrivateDependencyModuleNames.Add(bHasPlatformCryptoContext ? "PlatformCryptoContext" : "PlatformCryptoOpenSSL");
 
 		LoadMikanApi(Target);
 	}

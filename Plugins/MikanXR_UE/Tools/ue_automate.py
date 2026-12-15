@@ -26,6 +26,8 @@ Commands:
     mikan actor <transformId>                one spawned actor's attachment and transforms
     mikan refetch|clear                      the details panel's fetch and clear buttons
     mikan fetchstatus                        outcome of the last fetch, as the details panel shows it
+    avatar status                            the avatar recorder's state and every recordable avatar
+    avatar joints <index>                    one avatar's joints with their bones' reference poses
     property get <objectPath> <name>         Remote Control property read, printed as JSON
     property set <objectPath> <name> <json>  Remote Control property write
     call <objectPath> <function> [json]      Remote Control function call, printed as JSON
@@ -237,6 +239,18 @@ def command_mikan(client, rest):
     raise SystemExit(f"error: mikan: unknown subcommand '{sub}'")
 
 
+def command_avatar(client, rest):
+    tokens = shlex.split(rest)
+    if not tokens:
+        raise SystemExit("error: avatar: missing subcommand")
+    sub, args = tokens[0], tokens[1:]
+    if sub == "status":
+        return client.debug_lines("GetAvatarStatus")
+    if sub == "joints":
+        return client.debug_lines("DescribeAvatarJoints", AvatarIndex=int(require(args, 1, "avatar joints <index>")[0]))
+    raise SystemExit(f"error: avatar: unknown subcommand '{sub}'")
+
+
 def command_property(client, rest):
     tokens = rest.split(None, 3)
     if len(tokens) < 3:
@@ -421,6 +435,7 @@ def run_command(client, command, project_dir):
     handlers = {
         "info": command_info,
         "mikan": command_mikan,
+        "avatar": command_avatar,
         "property": command_property,
         "call": command_call,
         "describe": command_describe,
